@@ -39,6 +39,7 @@
 #include "h264_parse.h"
 #include "h264_ps.h"
 #include "hevc/parse.h"
+#include "hevc/sei.h"
 #include "hwconfig.h"
 #include "internal.h"
 #include "jni.h"
@@ -98,7 +99,7 @@ static int h2645_ps_to_nalu(const uint8_t *src, int src_size, uint8_t **out, int
 
     /* Escape 0x00, 0x00, 0x0{0-3} pattern */
     for (i = 4; i < *out_size; i++) {
-        if (i < *out_size - 3 &&
+        if (i < *out_size - 2 &&
             p[i + 0] == 0 &&
             p[i + 1] == 0 &&
             p[i + 2] <= 3) {
@@ -274,6 +275,7 @@ static int hevc_set_extradata(AVCodecContext *avctx, FFAMediaFormat *format)
     }
 
 done:
+    ff_hevc_reset_sei(&sei);
     ff_hevc_ps_uninit(&ps);
 
     av_freep(&vps_data);
@@ -304,6 +306,24 @@ static int common_set_extradata(AVCodecContext *avctx, FFAMediaFormat *format)
     return ret;
 }
 #endif
+
+/* A MediaFormat color standard fixes both the primaries and the matrix.
+ * Only hint one when the container's primaries and matrix agree on it.
+ * BT470BG and SMPTE170M are the same matrix,
+ * so for BT.601 the primaries decide between PAL and NTSC.
+ */
+static int mediacodec_color_standard_hint(AVCodecContext *avctx)
+{
+    int standard = ff_AMediaFormatColorStandard_from_AVColorPrimaries(avctx->color_primaries);
+    enum AVColorSpace space = avctx->colorspace;
+
+    if (standard == COLOR_STANDARD_BT601_PAL || standard == COLOR_STANDARD_BT601_NTSC)
+        return space == AVCOL_SPC_BT470BG || space == AVCOL_SPC_SMPTE170M ?
+               standard : COLOR_STANDARD_UNSPECIFIED;
+
+    return ff_AMediaFormatColorStandard_from_AVColorSpace(space) == standard ?
+           standard : COLOR_STANDARD_UNSPECIFIED;
+}
 
 static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
 {
@@ -434,6 +454,17 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
     if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {
         ff_AMediaFormat_setInt32(format, "width", avctx->width);
         ff_AMediaFormat_setInt32(format, "height", avctx->height);
+
+        ret = ff_AMediaFormatColorRange_from_AVColorRange(avctx->color_range);
+        if (ret != COLOR_RANGE_UNSPECIFIED)
+            ff_AMediaFormat_setInt32(format, "color-range", ret);
+        ret = mediacodec_color_standard_hint(avctx);
+        if (ret != COLOR_STANDARD_UNSPECIFIED)
+            ff_AMediaFormat_setInt32(format, "color-standard", ret);
+        ret = ff_AMediaFormatColorTransfer_from_AVColorTransfer(avctx->color_trc);
+        if (ret != COLOR_TRANSFER_UNSPECIFIED)
+            ff_AMediaFormat_setInt32(format, "color-transfer", ret);
+        ret = 0;
     } else {
         ff_AMediaFormat_setInt32(format, "channel-count", avctx->ch_layout.nb_channels);
         ff_AMediaFormat_setInt32(format, "sample-rate", avctx->sample_rate);

@@ -87,6 +87,9 @@ typedef struct MuxStream {
     int             force_fps;
 
     const char     *apad;
+
+    int             stereo3d_set;
+    int             stereo3d_type;
 } MuxStream;
 
 typedef struct Muxer {
@@ -114,6 +117,7 @@ typedef struct Muxer {
     atomic_int_least64_t    last_filesize;
     int                     header_written;
 
+    int                     have_sq_enc;
     SyncQueue              *sq_mux;
     AVPacket               *sq_pkt;
 } Muxer;

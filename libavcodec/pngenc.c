@@ -19,6 +19,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
  */
 
+#include <math.h>
+
 #include "avcodec.h"
 #include "codec_internal.h"
 #include "encode.h"
@@ -33,7 +35,6 @@
 #include "libavutil/buffer.h"
 #include "libavutil/crc.h"
 #include "libavutil/csp.h"
-#include "libavutil/libm.h"
 #include "libavutil/mastering_display_metadata.h"
 #include "libavutil/mem.h"
 #include "libavutil/opt.h"
@@ -465,8 +466,8 @@ static int encode_headers(AVCodecContext *avctx, const AVFrame *pict)
         AVMasteringDisplayMetadata *mdcv = (AVMasteringDisplayMetadata *) side_data->data;
         if (mdcv->has_luminance && mdcv->has_primaries) {
             for (int i = 0; i < 3; i++) {
-                AV_WB16(s->buf + 2*i, PNG_Q2D(mdcv->display_primaries[i][0], 50000));
-                AV_WB16(s->buf + 2*i + 2, PNG_Q2D(mdcv->display_primaries[i][1], 50000));
+                AV_WB16(s->buf + 4*i, PNG_Q2D(mdcv->display_primaries[i][0], 50000));
+                AV_WB16(s->buf + 4*i + 2, PNG_Q2D(mdcv->display_primaries[i][1], 50000));
             }
             AV_WB16(s->buf + 12, PNG_Q2D(mdcv->white_point[0], 50000));
             AV_WB16(s->buf + 14, PNG_Q2D(mdcv->white_point[1], 50000));
